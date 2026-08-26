@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "KCorp & Fulllife Price Tracker",
+  "version": "1.0.0",
+  "description": "Historique des prix et alertes soldes pour Karmine Corp et Fulllife",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://prix-kc.reisrodrigo.com/*",
+    "*://*.karminecorp.fr/*",
+    "*://*.full.life/*"
+  ],
+  "action": {
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.karminecorp.fr/products/*",
+        "*://*.full.life/products/*",
+        "*://*.full.life/*/products/*"
+      ],
+      "js": ["content/content.js"],
+      "css": ["content/content.css"]
+    }
+  ]
+}
