@@ -92,16 +92,31 @@ document.addEventListener('DOMContentLoaded', async () => {
             <a href="${item.url}" target="_blank" class="fav-title">${item.title}</a>
             <span class="fav-price">Actuel: ${item.current_price}€ | Alerte: < ${item.target_price}€</span>
           </div>
-          <button class="delete-btn" data-id="${item.id}">&times;</button>
+          <div class="fav-actions">
+            <button class="graph-btn" title="Ouvrir l'historique" aria-label="Ouvrir l'historique" data-product-id="${item.external_id}" data-title="${item.title}" data-url="${item.url}" data-image="${item.image_url || ''}">↗</button>
+            <button class="delete-btn" title="Supprimer le favori" aria-label="Supprimer le favori" data-id="${item.favorite_id}">&times;</button>
+          </div>
         `;
         favoritesList.appendChild(li);
+      });
+
+      document.querySelectorAll('.graph-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const params = new URLSearchParams({
+            productId: btn.dataset.productId,
+            title: btn.dataset.title,
+            url: btn.dataset.url,
+            image: btn.dataset.image
+          });
+          chrome.tabs.create({ url: chrome.runtime.getURL(`popup/graph.html?${params}`) });
+        });
       });
 
       // Gestion de la suppression
       document.querySelectorAll('.delete-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
           const favId = e.target.getAttribute('data-id');
-          await fetch(`${API_URL}/api/favorites/${favId}`, {
+          await fetch(`${API_URL}/api/favorites/by-id/${favId}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${jwtToken}` }
           });

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historique des prix</title>
+  <link rel="stylesheet" href="graph.css">
+</head>
+<body>
+  <main class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="popup.html">KC<span>/</span>TRACKER</a>
+      <span class="live-indicator"><i></i> Données historiques</span>
+    </header>
+
+    <section class="product-intro">
+      <div class="product-copy">
+        <p class="eyebrow">ANALYSE DU PRIX</p>
+        <h1 id="product-title">Chargement...</h1>
+        <a id="product-link" class="product-link" target="_blank" rel="noreferrer">Voir la fiche produit <span>↗</span></a>
+      </div>
+      <img id="product-image" class="product-image" alt="">
+    </section>
+
+    <section class="stats-grid" aria-label="Résumé du prix">
+      <article class="stat-card stat-current"><span>Prix actuel</span><strong id="current-price">—</strong><small id="last-checked">—</small></article>
+      <article class="stat-card"><span>Plus bas</span><strong id="lowest-price">—</strong><small id="lowest-date">—</small></article>
+      <article class="stat-card"><span>Plus haut</span><strong id="highest-price">—</strong><small id="highest-date">—</small></article>
+      <article class="stat-card"><span>Variation</span><strong id="price-change">—</strong><small id="reading-count">— relevés</small></article>
+    </section>
+
+    <section class="chart-panel">
+      <div class="chart-header">
+        <div><h2>Évolution du prix</h2><p id="range-label">Derniers relevés</p></div>
+        <div class="range-tabs" role="group" aria-label="Période">
+          <button data-range="7">7J</button><button data-range="30" class="active">30J</button><button data-range="all">Tout</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><svg id="price-chart" role="img" aria-label="Graphique historique du prix" viewBox="0 0 1000 430" preserveAspectRatio="none"></svg><div id="chart-tooltip" class="chart-tooltip"></div></div>
+      <div id="chart-empty" class="chart-empty" hidden>Impossible de charger l'historique pour le moment.</div>
+      <div class="chart-footer"><span><i class="legend-line"></i> Prix relevé</span><span id="sale-note"></span></div>
+    </section>
+
+    <p id="page-status" class="page-status" role="status"></p>
+  </main>
+  <script src="graph.js"></script>
+</body>
+</html>
