@@ -11,8 +11,20 @@
     "*://*.karminecorp.fr/*",
     "*://*.full.life/*"
   ],
+    "icons": {
+    "16": "icons/icon.ico",
+    "32": "icons/icon.ico",
+    "48": "icons/icon.ico",
+    "128": "icons/icon.ico"
+  },
   "action": {
-    "default_popup": "popup/popup.html"
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon.ico",
+      "32": "icons/icon.ico",
+      "48": "icons/icon.ico",
+      "128": "icons/icon.ico"
+    }
   },
   "content_scripts": [
     {
