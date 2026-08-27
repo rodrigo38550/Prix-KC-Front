@@ -1,96 +1,102 @@
-const API_BASE = 'https://prix-kc.reisrodrigo.com/api';
+const API_URL = 'https://prix-kc.reisrodrigo.com';
+const siteKey = window.location.hostname.includes('karminecorp.fr') ? 'karmine' : 'fulllife';
 
 (async function initTracker() {
-  // 1. Extraire le Handle du produit depuis l'URL
-  const pathname = window.location.pathname;
-  const match = pathname.match(/\/products\/([^\/\?]+)/);
-  if (!match) return;
-  const handle = match[1];
-
-  const site = window.location.hostname.includes('fulllife') || window.location.hostname.includes('full.life')
-    ? 'fulllife'
-    : 'karmine';
+  // Shopify expose les données du produit via l'URL + .js
+  const productHandle = window.location.pathname.split('/products/')[1]?.split('/')[0]?.split('?')[0];
+  if (!productHandle) return;
 
   try {
-    // 2. Récupérer les données du produit depuis notre API Homelab
-    const res = await fetch(`${API_BASE}/products/lookup?site=${site}&handle=${handle}`);
-    if (!res.ok) return; // Produit non encore indexé par le scraper
-    const product = await res.json();
+    const shopifyData = await fetch(`/products/${productHandle}.js`).then(r => r.json());
+    if (!shopifyData || !shopifyData.id) return;
 
-    // 3. Récupérer l'historique des prix
-    const histRes = await fetch(`${API_BASE}/products/${product.id}/history`);
-    const history = await histRes.json();
+    // Récupérer l'historique depuis notre API Homelab
+    const historyRes = await fetch(`${API_URL}/api/products/${siteKey}_${shopifyData.id}/history`);
+    const historyData = historyRes.ok ? await historyRes.json() : [];
 
-    renderTrackerWidget(product, history);
-  } catch (e) {
-    console.error('[KCorp Tracker]', e);
+    injectWidget(shopifyData, historyData);
+  } catch (err) {
+    console.error('[KCorp Tracker] Erreur chargement produit:', err);
   }
 })();
 
-function renderTrackerWidget(product, history) {
-  // Trouver un emplacement cible dans la page (près du bouton Ajouter au panier)
-  const targetForm = document.querySelector('form[action*="/cart/add"]') || document.body;
+function injectWidget(product, history) {
+  // Trouver la zone d'achat du site marchand
+  const form = document.querySelector('form[action*="/cart/add"]') || document.querySelector('.product-form');
+  if (!form) return;
 
-  const box = document.createElement('div');
-  box.id = 'kc-tracker-box';
+  const widget = document.createElement('div');
+  widget.className = 'kcorp-tracker-box';
+  
+  const currentPrice = (product.price / 100).toFixed(2);
 
-  // Génération d'une courbe SVG simple et ultra-légère sans librairie externe
-  const chartSvg = generateSvgChart(history);
-
-  box.innerHTML = `
-    <h4>📊 Historique des Prix (Homelab Tracker)</h4>
-    <div class="kc-chart-container">
-      ${chartSvg}
+  widget.innerHTML = `
+    <div class="kcorp-header">
+      <span class="kcorp-tag">⚡ Tracker KCorp</span>
+      <span class="kcorp-price">${currentPrice} €</span>
     </div>
-    <div style="display: flex; align-items: center; margin-top: 10px;">
-      <input type="number" id="kc-target-price" class="kc-input" placeholder="Prix visé" />
-      <button id="kc-fav-btn" class="kc-btn">🔔 Suivre le prix</button>
-      <span id="kc-fav-msg" style="margin-left: 10px; font-size: 12px;"></span>
+    
+    <div class="kcorp-chart">
+      ${generateSvgChart(history)}
     </div>
+
+    <div class="kcorp-actions">
+      <input type="number" id="kcorp-target-price" placeholder="Prix alerte (€)" step="0.5" value="${currentPrice}">
+      <button id="kcorp-fav-btn" class="kcorp-btn">⭐ Suivre le prix</button>
+    </div>
+    <div id="kcorp-status-msg"></div>
   `;
 
-  targetForm.parentNode.insertBefore(box, targetForm);
+  form.parentNode.insertBefore(widget, form.nextSibling);
 
-  document.getElementById('kc-fav-btn').addEventListener('click', async () => {
+  // Gestion du clic Favori
+  document.getElementById('kcorp-fav-btn').addEventListener('click', async () => {
+    const statusMsg = document.getElementById('kcorp-status-msg');
+    const targetPrice = parseFloat(document.getElementById('kcorp-target-price').value);
+
     const { token } = await chrome.storage.local.get('token');
-    const msg = document.getElementById('kc-fav-msg');
-    
     if (!token) {
-      msg.style.color = '#f87171';
-      msg.textContent = 'Ouvrez l’extension pour vous connecter.';
+      statusMsg.style.color = '#ef4444';
+      statusMsg.textContent = "Connectez-vous via l'extension pour suivre cet article.";
       return;
     }
 
-    const targetPrice = document.getElementById('kc-target-price').value || null;
-
     try {
-      const resp = await fetch(`${API_BASE}/favorites`, {
+      const resp = await fetch(`${API_URL}/api/favorites`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ productId: product.id, targetPrice })
+        body: JSON.stringify({
+          productId: `${siteKey}_${product.id}`,
+          title: product.title,
+          url: window.location.href,
+          targetPrice: targetPrice,
+          currentPrice: parseFloat(currentPrice)
+        })
       });
 
       if (resp.ok) {
-        msg.style.color = '#4ade80';
-        msg.textContent = 'Produit suivi avec succès !';
+        statusMsg.style.color = '#22c55e';
+        statusMsg.textContent = '✅ Produit ajouté à vos alertes !';
+      } else {
+        throw new Error();
       }
-    } catch (err) {
-      msg.style.color = '#f87171';
-      msg.textContent = 'Erreur lors de l’ajout.';
+    } catch {
+      statusMsg.style.color = '#ef4444';
+      statusMsg.textContent = "Erreur lors de l'enregistrement.";
     }
   });
 }
 
 function generateSvgChart(history) {
   if (!history || history.length < 2) {
-    return `<div style="padding:10px;text-align:center;color:#94a3b8;font-size:12px;">Historique en cours de constitution...</div>`;
+    return `<div style="text-align:center;color:#888;font-size:12px;padding:12px;">Historique en cours de collecte...</div>`;
   }
 
-  const width = 300;
-  const height = 80;
+  const width = 280;
+  const height = 70;
   const prices = history.map(h => parseFloat(h.price));
   const min = Math.min(...prices);
   const max = Math.max(...prices);
@@ -103,10 +109,10 @@ function generateSvgChart(history) {
   }).join(' ');
 
   return `
-    <svg width="100%" height="${height}" viewBox="0 0 ${width} ${height}" style="overflow:visible;">
-      <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${points}" />
-      <text x="10" y="15" fill="#94a3b8" font-size="10">Max: ${max}€</text>
-      <text x="10" y="${height - 2}" fill="#94a3b8" font-size="10">Min: ${min}€</text>
+    <svg width="100%" height="${height}" viewBox="0 0 ${width} ${height}">
+      <polyline fill="none" stroke="#0284c7" stroke-width="2" points="${points}" />
+      <text x="10" y="12" fill="#64748b" font-size="10">Max: ${max}€</text>
+      <text x="10" y="${height - 2}" fill="#64748b" font-size="10">Min: ${min}€</text>
     </svg>
   `;
 }

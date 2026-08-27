@@ -1,96 +1,115 @@
-const API_URL = 'https://prix-kc.reisrodrigo.com/api';
-let isRegisterMode = false;
+const API_URL = 'https://prix-kc.reisrodrigo.com';
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const { token, user } = await chrome.storage.local.get(['token', 'user']);
+  const authSection = document.getElementById('auth-section');
+  const userSection = document.getElementById('user-section');
+  const authForm = document.getElementById('auth-form');
+  const toggleAuthBtn = document.getElementById('toggle-auth');
+  const logoutBtn = document.getElementById('logout-btn');
+  const favoritesList = document.getElementById('favorites-list');
+  const authTitle = document.getElementById('auth-title');
+  const authSubmit = document.getElementById('auth-submit');
+
+  let isRegister = false;
+
+  // 1. Vérifier si un token existe
+  const { token, userEmail } = await chrome.storage.local.get(['token', 'userEmail']);
   if (token) {
-    showDashboard(user);
+    showDashboard(token, userEmail);
   } else {
     showAuth();
   }
-});
 
-// Gestion des onglets Login / Register
-document.getElementById('tab-login').addEventListener('click', () => setAuthMode(false));
-document.getElementById('tab-register').addEventListener('click', () => setAuthMode(true));
+  // 2. Bascule Inscription / Connexion
+  toggleAuthBtn.addEventListener('click', () => {
+    isRegister = !isRegister;
+    authTitle.textContent = isRegister ? 'Créer un compte' : 'Connexion';
+    authSubmit.textContent = isRegister ? "S'inscrire" : 'Se connecter';
+    toggleAuthBtn.textContent = isRegister ? 'Déjà un compte ? Se connecter' : 'Pas de compte ? Créer un compte';
+  });
 
-function setAuthMode(register) {
-  isRegisterMode = register;
-  document.getElementById('tab-login').classList.toggle('active', !register);
-  document.getElementById('tab-register').classList.toggle('active', register);
-  document.getElementById('auth-submit').textContent = register ? "S'inscrire" : "Se connecter";
-}
+  // 3. Soumission Connexion / Inscription
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
 
-// Formulaire Auth
-document.getElementById('auth-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const email = document.getElementById('email').value;
-  const password = document.getElementById('password').value;
-  const errDiv = document.getElementById('auth-error');
-  errDiv.textContent = '';
+    try {
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
 
-  const endpoint = isRegisterMode ? '/auth/register' : '/auth/login';
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Une erreur est survenue');
 
-  try {
-    const res = await fetch(`${API_URL}${endpoint}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erreur d’authentification');
-
-    await chrome.storage.local.set({ token: data.token, user: data.user });
-    showDashboard(data.user);
-  } catch (err) {
-    errDiv.textContent = err.message;
-  }
-});
-
-// Déconnexion
-document.getElementById('btn-logout').addEventListener('click', async () => {
-  await chrome.storage.local.remove(['token', 'user']);
-  showAuth();
-});
-
-function showAuth() {
-  document.getElementById('auth-section').classList.remove('hidden');
-  document.getElementById('dashboard-section').classList.add('hidden');
-  document.getElementById('user-display').textContent = '';
-}
-
-async function showDashboard(user) {
-  document.getElementById('auth-section').classList.add('hidden');
-  document.getElementById('dashboard-section').classList.remove('hidden');
-  document.getElementById('user-display').textContent = user?.email || '';
-
-  loadFavorites();
-}
-
-async function loadFavorites() {
-  const { token } = await chrome.storage.local.get('token');
-  const listContainer = document.getElementById('favorites-list');
-
-  try {
-    const res = await fetch(`${API_URL}/favorites`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-    const items = await res.json();
-
-    if (items.length === 0) {
-      listContainer.innerHTML = '<p style="font-size:12px;color:#94a3b8;">Aucun article suivi.</p>';
-      return;
+      await chrome.storage.local.set({ token: data.token, userEmail: email });
+      showDashboard(data.token, email);
+    } catch (err) {
+      alert(err.message);
     }
+  });
 
-    listContainer.innerHTML = items.map(item => `
-      <div class="fav-card">
-        <strong>${item.title}</strong><br/>
-        Prix actuel: <span>${item.current_price || '?'} €</span><br/>
-        Alerte si < <span>${item.target_price ? item.target_price + ' €' : 'Toute baisse'}</span>
-      </div>
-    `).join('');
-  } catch (err) {
-    listContainer.innerHTML = '<p class="error">Impossible de charger les favoris</p>';
+  // 4. Déconnexion
+  logoutBtn.addEventListener('click', async () => {
+    await chrome.storage.local.remove(['token', 'userEmail']);
+    showAuth();
+  });
+
+  function showAuth() {
+    authSection.style.display = 'block';
+    userSection.style.display = 'none';
   }
-}
+
+  async function showDashboard(jwtToken, email) {
+    authSection.style.display = 'none';
+    userSection.style.display = 'block';
+    document.getElementById('user-email').textContent = email;
+    await loadFavorites(jwtToken);
+  }
+
+  // 5. Récupérer et afficher les favoris
+  async function loadFavorites(jwtToken) {
+    try {
+      const res = await fetch(`${API_URL}/api/favorites`, {
+        headers: { 'Authorization': `Bearer ${jwtToken}` }
+      });
+      const items = await res.json();
+
+      favoritesList.innerHTML = '';
+      if (!items || items.length === 0) {
+        favoritesList.innerHTML = '<li class="empty">Aucun favori suivi pour l\'instant.</li>';
+        return;
+      }
+
+      items.forEach(item => {
+        const li = document.createElement('li');
+        li.className = 'fav-item';
+        li.innerHTML = `
+          <div class="fav-info">
+            <a href="${item.url}" target="_blank" class="fav-title">${item.title}</a>
+            <span class="fav-price">Actuel: ${item.current_price}€ | Alerte: < ${item.target_price}€</span>
+          </div>
+          <button class="delete-btn" data-id="${item.id}">&times;</button>
+        `;
+        favoritesList.appendChild(li);
+      });
+
+      // Gestion de la suppression
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          const favId = e.target.getAttribute('data-id');
+          await fetch(`${API_URL}/api/favorites/${favId}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${jwtToken}` }
+          });
+          loadFavorites(jwtToken);
+        });
+      });
+    } catch (e) {
+      favoritesList.innerHTML = '<li class="empty">Erreur de chargement.</li>';
+    }
+  }
+});

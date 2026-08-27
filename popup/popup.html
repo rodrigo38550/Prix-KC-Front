@@ -8,32 +8,29 @@
   <div id="app">
     <header>
       <h3>KCorp Price Tracker</h3>
-      <span id="user-display"></span>
     </header>
 
-    <!-- Vue Auth -->
-    <section id="auth-section">
-      <div class="tabs">
-        <button id="tab-login" class="active">Connexion</button>
-        <button id="tab-register">Inscription</button>
-      </div>
-
+    <!-- Écran Connexion / Inscription -->
+    <div id="auth-section">
+      <h4 id="auth-title">Connexion</h4>
       <form id="auth-form">
         <input type="email" id="email" placeholder="Email" required />
-        <input type="password" id="password" placeholder="Mot de passe (6+ car.)" required />
+        <input type="password" id="password" placeholder="Mot de passe" required />
         <button type="submit" id="auth-submit">Se connecter</button>
       </form>
-      <div id="auth-error" class="error"></div>
-    </section>
+      <a href="#" id="toggle-auth">Pas de compte ? Créer un compte</a>
+    </div>
 
-    <!-- Vue Connectée (Favoris) -->
-    <section id="dashboard-section" class="hidden">
-      <h4>Mes Alertes & Favoris</h4>
-      <div id="favorites-list">Chargement...</div>
-      <button id="btn-logout" class="btn-secondary">Se déconnecter</button>
-    </section>
+    <!-- Écran Utilisateur Connecté -->
+    <div id="user-section" style="display: none;">
+      <div class="user-header">
+        <span id="user-email"></span>
+        <button id="logout-btn">Sortir</button>
+      </div>
+      <h4>Articles suivis</h4>
+      <ul id="favorites-list"></ul>
+    </div>
   </div>
-
   <script src="popup.js"></script>
 </body>
 </html>
