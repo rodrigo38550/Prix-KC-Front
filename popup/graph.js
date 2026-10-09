@@ -47,7 +47,13 @@ function renderStats() {
 }
 
 function renderChart() {
-  const entries = historyState.range === 'all' ? historyState.all : historyState.all.slice(-Number(historyState.range));
+  let entries = historyState.all;
+  if (historyState.range !== 'all') {
+    const startDate = new Date();
+    startDate.setHours(0, 0, 0, 0);
+    startDate.setDate(startDate.getDate() - Number(historyState.range) + 1);
+    entries = historyState.all.filter(entry => new Date(entry.checked_at) >= startDate);
+  }
   historyState.visible = entries;
   const chart = document.getElementById('price-chart'); const empty = document.getElementById('chart-empty');
   if (!entries.length) { chart.innerHTML = ''; empty.hidden = false; return; } empty.hidden = true;
@@ -61,7 +67,9 @@ function renderChart() {
   chart.innerHTML = `${ticks.map(tick => `<line class="grid-line" x1="${left}" x2="${width - right}" y1="${y(tick)}" y2="${y(tick)}"/><text class="axis-label" x="0" y="${y(tick) + 4}">${money(tick)}</text>`).join('')}<polygon class="area" points="${area}"/><polyline class="price-line" points="${points}"/>${entries.map((entry, index) => `<circle class="point" cx="${x(index)}" cy="${y(Number(entry.price))}" r="${entries.length < 80 ? 5 : 3}" data-index="${index}"/>`).join('')}<text class="axis-label" x="${left}" y="${height - 12}">${dateLabel(entries[0].checked_at)}</text><text class="axis-label" text-anchor="end" x="${width - right}" y="${height - 12}">${dateLabel(entries.at(-1).checked_at)}</text>`;
   chart.querySelectorAll('.point').forEach(point => point.addEventListener('mouseenter', showTooltip));
   chart.querySelectorAll('.point').forEach(point => point.addEventListener('mouseleave', () => { document.getElementById('chart-tooltip').style.display = 'none'; }));
-  document.getElementById('range-label').textContent = historyState.range === 'all' ? `${entries.length} relevés au total` : `Les ${entries.length} derniers relevés`;
+  document.getElementById('range-label').textContent = historyState.range === 'all'
+    ? `${entries.length} relevés au total`
+    : `${historyState.range} derniers jours · ${entries.length} relevé${entries.length > 1 ? 's' : ''}`;
 }
 
 function showTooltip(event) {

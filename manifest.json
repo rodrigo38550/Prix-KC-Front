@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Prix KC",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Historique des prix et alertes soldes pour Karmine Corp et Fulllife",
   "permissions": [
     "storage"

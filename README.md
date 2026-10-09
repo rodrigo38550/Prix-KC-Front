@@ -6,7 +6,7 @@ Extension Chrome qui suit l'évolution des prix des produits Karmine Corp et Ful
 
 - Affichage du prix actuel et d'un mini-graphe sur les pages produit.
 - Consultation de l'historique complet dans une page dédiée.
-- Périodes d'analyse : 7 derniers relevés, 30 derniers relevés ou historique complet.
+- Périodes d'analyse : 7 derniers jours calendaires, 30 derniers jours calendaires ou historique complet. Tous les relevés de la période sont affichés.
 - Indicateurs de prix minimum, maximum, actuel et variation.
 - Dates et heures précises au survol des points du graphique.
 - Détection des relevés effectués pendant une période de promotion.
