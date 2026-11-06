@@ -59,7 +59,7 @@ L'API doit notamment fournir les routes suivantes :
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/favorites`
-- `POST /api/favorites`
+- `POST /`
 - `DELETE /api/favorites/by-id/:favoriteId`
 - `GET /api/products/:id/history`
 
