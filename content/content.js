@@ -33,7 +33,7 @@ function injectWidget(product, history) {
     productId: `${siteKey}_${product.id}`,
     title: product.title,
     url: window.location.href,
-    image: product.featured_image || product.images?.[0] || ''
+    image: (product.featured_image || product.images?.[0] || '').replace(/^\/\//, 'https://')
   });
   const historyUrl = chrome.runtime.getURL(`popup/graph.html?${historyParams}`);
 

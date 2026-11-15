@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             productId: btn.dataset.productId,
             title: btn.dataset.title,
             url: btn.dataset.url,
-            image: btn.dataset.image
+            image: (btn.dataset.image || '').replace(/^\/\//, 'https://')
           });
           chrome.tabs.create({ url: chrome.runtime.getURL(`popup/graph.html?${params}`) });
         });
