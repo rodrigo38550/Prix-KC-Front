@@ -29,6 +29,13 @@ function injectWidget(product, history) {
   widget.className = 'kcorp-tracker-box';
   
   const currentPrice = (product.price / 100).toFixed(2);
+  const historyParams = new URLSearchParams({
+    productId: `${siteKey}_${product.id}`,
+    title: product.title,
+    url: window.location.href,
+    image: product.featured_image || product.images?.[0] || ''
+  });
+  const historyUrl = chrome.runtime.getURL(`popup/graph.html?${historyParams}`);
 
   widget.innerHTML = `
     <div class="kcorp-header">
@@ -36,8 +43,13 @@ function injectWidget(product, history) {
       <span class="kcorp-price">${currentPrice} €</span>
     </div>
     
-    <div class="kcorp-chart">
-      ${generateSvgChart(history)}
+    <div class="kcorp-chart-row">
+      <div class="kcorp-chart">
+        ${generateSvgChart(history)}
+      </div>
+      <a class="kcorp-history-btn" href="${historyUrl}" target="_blank" rel="noopener noreferrer">
+        Historique complet
+      </a>
     </div>
 
     <div class="kcorp-actions">
