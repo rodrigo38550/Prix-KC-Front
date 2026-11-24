@@ -11,8 +11,10 @@ Extension Chrome qui suit l'évolution des prix des produits Karmine Corp et Ful
 - Dates et heures précises au survol des points du graphique.
 - Détection des relevés effectués pendant une période de promotion.
 - Création de compte, connexion et déconnexion.
-- Ajout d'un prix cible pour recevoir une alerte.
-- Suppression des produits suivis depuis le popup.
+- Ajout et modification d'un prix cible directement depuis le widget ou le popup.
+- **Alertes** : vérification toutes les heures, notification Chrome quand un prix cible est atteint (puis à chaque nouvelle baisse) et badge sur l'icône avec le nombre d'alertes atteintes.
+- Suivi possible d'un produit tout juste sorti, même s'il n'a pas encore été relevé par le robot.
+- Suppression des produits suivis depuis le popup (double clic de confirmation).
 
 ## Installation locale
 
@@ -46,20 +48,20 @@ La vue détaillée s'ouvre dans un nouvel onglet afin de disposer de suffisammen
 
 ## Configuration
 
-L'URL de l'API est définie dans les scripts de l'extension :
+L'URL de l'API est définie une seule fois, dans `config.js` :
 
 ```js
 const API_URL = 'https://prix-kc.reisrodrigo.com';
 ```
 
-Elle apparaît actuellement dans `content/content.js`, `popup/popup.js` et `popup/graph.js`. Pour utiliser une API locale, remplacer cette valeur dans ces trois fichiers, par exemple par `http://localhost:3000`.
+Pour utiliser une API locale, remplacer cette valeur (par exemple par `http://localhost:3000`) et ajouter `http://localhost:3000/*` dans `host_permissions` du manifest.
 
 L'API doit notamment fournir les routes suivantes :
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/favorites`
-- `POST /`
+- `POST /api/favorites` (création ou modification du prix cible)
 - `DELETE /api/favorites/by-id/:favoriteId`
 - `GET /api/products/:id/history`
 
@@ -68,6 +70,8 @@ L'API doit notamment fournir les routes suivantes :
 ```text
 Prix-KC-Front/
 ├── manifest.json          # Configuration Manifest V3
+├── config.js              # URL de l'API et utilitaires partagés
+├── background.js          # Service worker : vérification des alertes, notifications, badge
 ├── content/
 │   ├── content.js         # Widget injecté sur les pages produit
 │   └── content.css
@@ -83,7 +87,9 @@ Prix-KC-Front/
 
 ## Permissions
 
-- `storage` : conserve localement le token de session et l'adresse email.
+- `storage` : conserve localement le token de session, l'adresse email et les alertes déjà notifiées.
+- `alarms` : planifie la vérification horaire des prix cibles.
+- `notifications` : affiche une notification quand un prix cible est atteint.
 - Accès à `prix-kc.reisrodrigo.com` : communication avec l'API.
 - Accès aux domaines Karmine Corp et Fulllife : injection du widget de suivi sur les pages produit.
 

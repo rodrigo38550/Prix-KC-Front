@@ -11,29 +11,32 @@
     </header>
 
     <!-- Écran Connexion / Inscription -->
-    <div id="auth-section">
+    <div id="auth-section" hidden>
       <h4 id="auth-title">Connexion</h4>
       <form id="auth-form">
-        <input type="email" id="email" placeholder="Email" required />
-        <input type="password" id="password" placeholder="Mot de passe" required />
+        <input type="email" id="email" placeholder="Email" autocomplete="email" required />
+        <input type="password" id="password" placeholder="Mot de passe" autocomplete="current-password" required />
         <button type="submit" id="auth-submit">Se connecter</button>
       </form>
+      <p id="auth-error" class="form-error" role="alert"></p>
       <a href="#" id="toggle-auth">Pas de compte ? Créer un compte</a>
     </div>
 
     <!-- Écran Utilisateur Connecté -->
-    <div id="user-section" style="display: none;">
+    <div id="user-section" hidden>
       <div class="user-header">
         <span id="user-email"></span>
         <button id="logout-btn">Sortir</button>
       </div>
       <div class="section-heading">
         <h4>Articles suivis</h4>
-        <span class="section-hint">Historique disponible</span>
+        <span id="favorites-hint" class="section-hint"></span>
       </div>
+      <p id="list-error" class="form-error" role="alert"></p>
       <ul id="favorites-list"></ul>
     </div>
   </div>
+  <script src="../config.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

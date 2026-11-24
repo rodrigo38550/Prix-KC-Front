@@ -17,6 +17,14 @@
   color: #38bdf8;
   font-size: 13px;
 }
+.kcorp-summary {
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+.kcorp-summary:empty {
+  display: none;
+}
 .kcorp-chart-row {
   display: flex;
   align-items: center;
@@ -30,17 +38,23 @@
   border-radius: 4px;
   padding: 4px;
 }
+.kcorp-chart-empty {
+  text-align: center;
+  color: #888;
+  font-size: 12px;
+  padding: 12px;
+}
 .kcorp-history-btn {
   flex: 0 0 auto;
   padding: 8px 10px;
   background: #1e293b;
   border: 1px solid #334155;
   border-radius: 4px;
-  color: #f8fafc;
+  color: #f8fafc !important;
   font-size: 12px;
   font-weight: bold;
   text-align: center;
-  text-decoration: none;
+  text-decoration: none !important;
 }
 .kcorp-history-btn:hover {
   background: #334155;
@@ -70,7 +84,18 @@
 .kcorp-btn:hover {
   background: #0369a1;
 }
-#kcorp-status-msg {
+.kcorp-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.kcorp-status-msg {
   font-size: 12px;
   margin-top: 6px;
+  color: #94a3b8;
+}
+.kcorp-status-msg.ok {
+  color: #22c55e;
+}
+.kcorp-status-msg.error {
+  color: #ef4444;
 }
