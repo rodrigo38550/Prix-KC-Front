@@ -2,41 +2,68 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prix KC</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div id="app">
-    <header>
-      <h3>Prix KC</h3>
-    </header>
+  <header class="top">
+    <img src="../icons/icon48.png" alt="" width="28" height="28">
+    <h1>Prix KC</h1>
+    <p id="summary" class="summary"></p>
+  </header>
 
-    <!-- Écran Connexion / Inscription -->
-    <div id="auth-section" hidden>
-      <h4 id="auth-title">Connexion</h4>
-      <form id="auth-form">
-        <input type="email" id="email" placeholder="Email" autocomplete="email" required />
-        <input type="password" id="password" placeholder="Mot de passe" autocomplete="current-password" required />
-        <button type="submit" id="auth-submit">Se connecter</button>
-      </form>
-      <p id="auth-error" class="form-error" role="alert"></p>
-      <a href="#" id="toggle-auth">Pas de compte ? Créer un compte</a>
+  <!-- Connexion / Inscription -->
+  <main id="auth-section" hidden>
+    <p id="auth-notice" class="notice" hidden></p>
+    <p class="intro">Suivez les articles Karmine Corp et Fulllife, et soyez prévenu quand leur prix passe sous votre seuil.</p>
+    <div class="switch" role="group" aria-label="Accès au compte">
+      <button type="button" id="mode-login" aria-pressed="true">Se connecter</button>
+      <button type="button" id="mode-register" aria-pressed="false">Créer un compte</button>
     </div>
+    <form id="auth-form">
+      <label for="email">Email</label>
+      <input type="email" id="email" autocomplete="email" required>
+      <label for="password">Mot de passe</label>
+      <div class="password">
+        <input type="password" id="password" autocomplete="current-password" required aria-describedby="password-hint">
+        <button type="button" id="toggle-password" aria-pressed="false" aria-label="Afficher le mot de passe">Afficher</button>
+      </div>
+      <p id="password-hint" class="hint" hidden>8 caractères minimum.</p>
+      <p id="auth-error" class="error" role="alert"></p>
+      <button type="submit" id="auth-submit" class="primary">Se connecter</button>
+    </form>
+  </main>
 
-    <!-- Écran Utilisateur Connecté -->
-    <div id="user-section" hidden>
-      <div class="user-header">
-        <span id="user-email"></span>
-        <button id="logout-btn">Sortir</button>
-      </div>
-      <div class="section-heading">
-        <h4>Articles suivis</h4>
-        <span id="favorites-hint" class="section-hint"></span>
-      </div>
-      <p id="list-error" class="form-error" role="alert"></p>
-      <ul id="favorites-list"></ul>
+  <!-- Articles suivis -->
+  <main id="user-section" hidden>
+    <div id="banner" class="banner" role="alert" hidden>
+      <span id="banner-text"></span>
+      <button type="button" id="retry" class="link">Réessayer</button>
     </div>
+    <div id="tools" class="tools" hidden>
+      <input type="search" id="search" placeholder="Rechercher un article" aria-label="Rechercher un article">
+      <select id="sort" aria-label="Trier les articles">
+        <option value="default">Alertes d'abord</option>
+        <option value="near">Proches du seuil</option>
+        <option value="name">Nom</option>
+      </select>
+    </div>
+    <ul id="favorites-list"></ul>
+    <p id="freshness" class="freshness"></p>
+    <footer>
+      <span id="user-email"></span>
+      <button type="button" id="logout-btn" class="link">Se déconnecter</button>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" hidden>
+    <span id="toast-text" role="status"></span>
+    <button type="button" id="undo" class="link">Annuler</button>
   </div>
+
   <script src="../config.js"></script>
+  <script src="../shared/utils.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

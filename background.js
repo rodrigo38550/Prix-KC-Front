@@ -1,5 +1,5 @@
 // Service worker : vérifie régulièrement les favoris et prévient quand un prix cible est atteint.
-importScripts('config.js');
+importScripts('config.js', 'shared/utils.js');
 
 const ALARM_NAME = 'prix-kc-check';
 const CHECK_EVERY_MINUTES = 60;
@@ -20,14 +20,35 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.token) checkPrices();
 });
 
-// Le popup et le widget demandent une vérification après un ajout / une modification.
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'prix-kc-refresh') {
-    checkPrices().then(() => sendResponse({ ok: true }));
-    return true;
-  }
-  return false;
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const handlers = {
+    // Après un ajout, une modification ou une suppression.
+    'prix-kc-refresh': checkPrices,
+    // Une page web n'a pas le droit d'ouvrir une page de l'extension : c'est au service worker de le faire.
+    'prix-kc-open-history': () => openTab(`popup/graph.html?${message.query}`, sender.tab),
+    'prix-kc-open-popup': () => openPopup(sender.tab)
+  };
+  const handler = handlers[message?.type];
+  if (!handler) return false;
+  handler().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+  return true;
 });
+
+function openTab(path, nextTo) {
+  return chrome.tabs.create({
+    url: chrome.runtime.getURL(path),
+    ...(nextTo && { index: nextTo.index + 1, openerTabId: nextTo.id })
+  });
+}
+
+async function openPopup(tab) {
+  try {
+    await chrome.action.openPopup(tab && { windowId: tab.windowId });
+  } catch {
+    // Chrome trop ancien ou fenêtre sans barre d'outils : on ouvre la même page dans un onglet.
+    await openTab('popup/popup.html', tab);
+  }
+}
 
 chrome.notifications.onClicked.addListener(async (notificationId) => {
   const { notificationUrls = {} } = await chrome.storage.local.get('notificationUrls');
@@ -36,26 +57,21 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
   chrome.notifications.clear(notificationId);
 });
 
-async function setBadge(count) {
-  await chrome.action.setBadgeText({ text: count > 0 ? String(count) : '' });
-  if (count > 0) await chrome.action.setBadgeBackgroundColor({ color: '#1b7f61' });
+async function setBadge(text, color = '#1b7f61') {
+  await chrome.action.setBadgeText({ text });
+  if (text) await chrome.action.setBadgeBackgroundColor({ color });
 }
 
 async function checkPrices() {
-  const { token, notified = {} } = await chrome.storage.local.get(['token', 'notified']);
+  const { token, notified = {}, sessionExpired } = await chrome.storage.local.get(['token', 'notified', 'sessionExpired']);
   if (!token) {
-    await setBadge(0);
+    // Sans session, plus aucune alerte ne peut partir : le badge le signale.
+    await setBadge(sessionExpired ? '!' : '', '#b45309');
     return;
   }
 
-  const res = await prixKcApi('/api/favorites', { token });
-  if (res.status === 401) {
-    // Session expirée : on déconnecte proprement, le popup affichera l'écran de connexion.
-    await chrome.storage.local.remove(['token', 'userEmail']);
-    await setBadge(0);
-    return;
-  }
-  if (!res.ok || !Array.isArray(res.data)) return;
+  const res = await fetchFavorites();
+  if (!res.ok) return;
 
   const reached = res.data.filter((fav) => fav.target_reached);
   const nextNotified = {};
@@ -73,8 +89,8 @@ async function checkPrices() {
       chrome.notifications.create(notificationId, {
         type: 'basic',
         iconUrl: 'icons/icon128.png',
-        title: '🎯 Prix cible atteint',
-        message: `${fav.title} est à ${formatPrice(price)} (alerte à ${formatPrice(fav.target_price)})${fav.is_on_sale ? ' · en solde' : ''}`,
+        title: `${fav.title} : ${formatPrice(price)}`,
+        message: `Votre alerte sous ${formatPrice(fav.target_price)} est atteinte${fav.is_on_sale ? ', article en solde' : ''}. Cliquez pour ouvrir la fiche.`,
         priority: 2
       });
     }
@@ -83,5 +99,5 @@ async function checkPrices() {
 
   // Les favoris repassés au-dessus du seuil sont oubliés : ils seront re-notifiés plus tard.
   await chrome.storage.local.set({ notified: nextNotified, notificationUrls });
-  await setBadge(reached.length);
+  await setBadge(reached.length ? String(reached.length) : '');
 }

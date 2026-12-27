@@ -1,193 +1,301 @@
-// Widget injecté sur les pages produit (API_URL, prixKcApi et formatPrice viennent de config.js).
-const siteKey = window.location.hostname.includes('karminecorp.fr') ? 'karmine' : 'fulllife';
-
-(async function initTracker() {
-  if (document.querySelector('.kcorp-tracker-box')) return;
+// Widget injecté sur les pages produit.
+// Dépend de config.js, shared/utils.js, shared/chart.js et content/styles.js (voir manifest.json).
+(async function initPrixKc() {
+  const TAG = 'prix-kc-widget';
+  if (document.querySelector(TAG)) return;
 
   // Shopify expose les données du produit via l'URL + .js
-  const productHandle = window.location.pathname.split('/products/')[1]?.split('/')[0]?.split('?')[0];
-  if (!productHandle) return;
+  const handle = window.location.pathname.split('/products/')[1]?.split('/')[0];
+  if (!handle) return;
 
+  let product;
   try {
-    const shopifyData = await fetch(`/products/${productHandle}.js`).then(r => r.json());
-    if (!shopifyData || !shopifyData.id) return;
-
-    const productId = `${siteKey}_${shopifyData.id}`;
-    const { token } = await chrome.storage.local.get('token');
-
-    const [historyRes, favoritesRes] = await Promise.all([
-      prixKcApi(`/api/products/${encodeURIComponent(productId)}/history`),
-      token ? prixKcApi('/api/favorites', { token }) : Promise.resolve(null)
-    ]);
-
-    const history = historyRes.ok && Array.isArray(historyRes.data) ? historyRes.data : [];
-    const favorite = favoritesRes?.ok && Array.isArray(favoritesRes.data)
-      ? favoritesRes.data.find(fav => fav.external_id === productId)
-      : null;
-
-    injectWidget({ product: shopifyData, productId, handle: productHandle, history, favorite });
+    const res = await fetch(`/products/${handle}.js`);
+    product = await res.json();
   } catch (err) {
-    console.error('[Prix KC] Erreur chargement produit:', err);
+    console.error('[Prix KC] Produit illisible :', err);
+    return;
   }
-})();
+  if (!product?.id) return;
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+  const site = window.location.hostname.includes('karminecorp.fr') ? 'karmine' : 'fulllife';
+  const info = {
+    productId: `${site}_${product.id}`,
+    title: product.title,
+    url: window.location.origin + window.location.pathname,
+    image: product.featured_image || product.images?.[0] || ''
+  };
+  const { price: currentPrice, varies } = readPrice(product);
 
-function injectWidget({ product, productId, handle, history, favorite }) {
-  // Trouver la zone d'achat du site marchand
-  const form = document.querySelector('form[action*="/cart/add"]') || document.querySelector('.product-form');
-  if (!form) return;
+  const host = document.createElement(TAG);
+  if (!placeWidget(host)) return;
+  const ui = buildWidget(host);
 
-  const currentPrice = product.price / 100;
-  let targetPrice = favorite?.target_price != null ? Number(favorite.target_price) : null;
+  /* ---------- État ---------- */
 
-  const widget = el('div', 'kcorp-tracker-box');
+  let entries = [];
+  let favorite = null; // null = non suivi
+  let editing = false;
+  let pendingTarget = null; // alerte à créer dès que la connexion est faite
 
-  // En-tête
-  const header = el('div', 'kcorp-header');
-  header.append(el('span', 'kcorp-tag', '⚡ Prix KC'), el('span', 'kcorp-price', formatPrice(currentPrice)));
+  const target = () => (hasPrice(favorite?.target_price) ? Number(favorite.target_price) : null);
 
-  // Résumé historique
-  const prices = history.map(h => Number(h.price)).filter(Number.isFinite);
-  const summary = el('div', 'kcorp-summary');
-  if (prices.length >= 2) {
-    const low = Math.min(...prices);
-    summary.textContent = currentPrice <= low
-      ? '🟢 Prix le plus bas jamais relevé'
-      : `Plus bas relevé : ${formatPrice(low)}`;
+  function readFavorites(cache) {
+    const items = cache?.items;
+    favorite = Array.isArray(items) ? items.find((item) => item.external_id === info.productId) || null : null;
   }
 
-  // Graphique + lien historique
-  const chartRow = el('div', 'kcorp-chart-row');
-  const chart = el('div', 'kcorp-chart');
-  const historyLink = el('a', 'kcorp-history-btn', 'Historique complet');
-  historyLink.target = '_blank';
-  historyLink.rel = 'noopener noreferrer';
-  chartRow.append(chart, historyLink);
+  /* ---------- Affichage ---------- */
 
-  // Actions
-  const actions = el('div', 'kcorp-actions');
-  const input = el('input');
-  input.type = 'number';
-  input.min = '0';
-  input.step = '0.5';
-  input.placeholder = 'Prix alerte (€)';
-  input.setAttribute('aria-label', 'Prix cible pour l\'alerte');
-  input.value = (targetPrice ?? Math.floor(currentPrice * 0.9)).toFixed(2);
-  const button = el('button', 'kcorp-btn');
-  button.type = 'button';
-  actions.append(input, button);
-
-  const statusMsg = el('div', 'kcorp-status-msg');
-
-  widget.append(header, summary, chartRow, actions, statusMsg);
-  form.parentNode.insertBefore(widget, form.nextSibling);
-
-  function refresh() {
-    chart.innerHTML = generateSvgChart(history, targetPrice);
-    button.textContent = targetPrice !== null ? '🔔 Mettre à jour l\'alerte' : '⭐ Suivre le prix';
-    const params = new URLSearchParams({
-      productId,
-      title: product.title,
-      url: window.location.href.split('?')[0],
-      image: (product.featured_image || product.images?.[0] || '').replace(/^\/\//, 'https://')
-    });
-    if (targetPrice !== null) params.set('target', String(targetPrice));
-    historyLink.href = chrome.runtime.getURL(`popup/graph.html?${params}`);
+  function setStatus(text, kind = '') {
+    ui.status.textContent = text;
+    ui.status.className = `status ${kind}`;
   }
 
-  function setStatus(text, kind) {
-    statusMsg.textContent = text;
-    statusMsg.className = `kcorp-status-msg ${kind || ''}`;
+  function renderAlert() {
+    const current = target();
+    const followed = favorite !== null && !editing;
+    ui.followed.hidden = !followed;
+    ui.form.hidden = followed;
+    ui.cancel.hidden = !editing;
+    ui.submit.textContent = editing ? 'Enregistrer' : "Créer l'alerte";
+    ui.followedText.textContent = current === null ? 'Article suivi, sans alerte de prix' : `Alerte sous ${formatPrice(current)}`;
+    ui.edit.textContent = current === null ? 'Ajouter une alerte' : 'Modifier';
+    ui.chart.update({ entries, target: current });
   }
 
-  button.addEventListener('click', async () => {
-    const value = parseFloat(String(input.value).replace(',', '.'));
-    if (!Number.isFinite(value) || value < 0) {
-      setStatus('Saisissez un prix cible valide.', 'error');
+  function renderHistory(res) {
+    ui.chartBox.classList.remove('loading');
+    // 404 : article pas encore relevé. Ce n'est pas une panne.
+    if (!res.ok && res.status !== 404) {
+      ui.chartBox.hidden = true;
+      ui.verdict.textContent = "L'historique est indisponible pour le moment.";
       return;
     }
 
+    const history = normalizeHistory(res.data);
+    const verdict = priceVerdict(currentPrice, history);
+    ui.verdict.textContent = verdict.text;
+    ui.verdict.className = `verdict ${verdict.kind}`;
+    ui.chartBox.hidden = !history.length;
+    ui.underChart.hidden = !history.length;
+    if (!history.length) return;
+
+    // Le prix lu sur la page complète les relevés du robot.
+    entries = [...history, { price: currentPrice, compareAt: null, onSale: false, time: Date.now(), live: true }];
+    ui.lastCheck.textContent = `Dernier relevé ${formatAgo(history.at(-1).time)}`;
+
+    const low = Math.min(...history.map((entry) => entry.price));
+    if (low < currentPrice) addChip(`Plus bas relevé : ${formatPrice(low)}`, low);
+  }
+
+  function addChip(text, value) {
+    const chip = el('button', 'chip', text);
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      ui.input.value = toInputPrice(value);
+      setStatus('');
+      ui.input.focus();
+    });
+    ui.chips.append(chip);
+  }
+
+  /* ---------- Actions ---------- */
+
+  // Après une mise à jour de l'extension, l'ancien script reste dans la page mais ne peut plus rien faire.
+  async function guarded(action) {
+    try {
+      await action();
+    } catch (err) {
+      if (chrome.runtime?.id) throw err;
+      setStatus("L'extension vient d'être mise à jour. Rechargez la page pour continuer.", 'error');
+    }
+  }
+
+  async function askLogin(value) {
+    pendingTarget = value;
+    setStatus(`Connectez-vous dans la fenêtre Prix KC : l'alerte sous ${formatPrice(value)} sera créée aussitôt.`);
+    await chrome.runtime.sendMessage({ type: 'prix-kc-open-popup' });
+  }
+
+  async function save(value) {
     const { token } = await chrome.storage.local.get('token');
-    if (!token) {
-      setStatus("Connectez-vous via l'icône de l'extension pour suivre cet article.", 'error');
+    if (!token) return askLogin(value);
+
+    ui.submit.disabled = true;
+    setStatus('Enregistrement…');
+    const res = await saveFavorite({ productId: info.productId, site, handle, url: info.url, targetPrice: value });
+    ui.submit.disabled = false;
+
+    if (res.status === 401) return askLogin(value);
+    if (!res.ok) return setStatus(res.error || "L'alerte n'a pas pu être enregistrée.", 'error');
+
+    favorite = { ...favorite, external_id: info.productId, target_price: value };
+    editing = false;
+    renderAlert();
+    ui.edit.focus({ preventScroll: true });
+    setStatus(currentPrice <= value
+      ? `Le prix est déjà sous ${formatPrice(value)} : c'est le moment.`
+      : 'Vous recevrez une notification Chrome dès que le prix passe sous ce seuil.', 'ok');
+    requestRefresh();
+  }
+
+  ui.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = parsePrice(ui.input.value);
+    if (value === null) {
+      setStatus('Saisissez un prix, par exemple 22,50.', 'error');
+      ui.input.focus();
       return;
     }
+    guarded(() => save(value));
+  });
 
-    button.disabled = true;
-    setStatus('Enregistrement…');
-    const res = await prixKcApi('/api/favorites', {
-      token,
-      method: 'POST',
-      body: {
-        productId,
-        site: siteKey,
-        handle,
-        url: window.location.href.split('?')[0],
-        targetPrice: value
-      }
-    });
-    button.disabled = false;
+  ui.edit.addEventListener('click', () => {
+    editing = true;
+    setStatus('');
+    if (target() !== null) ui.input.value = toInputPrice(target());
+    renderAlert();
+    ui.input.focus();
+    ui.input.select();
+  });
 
-    if (res.ok) {
-      targetPrice = value;
-      refresh();
-      setStatus(value >= currentPrice
-        ? `✅ Alerte enregistrée : le prix actuel est déjà sous ${formatPrice(value)} !`
-        : `✅ Alerte enregistrée sous ${formatPrice(value)}.`, 'ok');
-      chrome.runtime.sendMessage({ type: 'prix-kc-refresh' }).catch(() => {});
-    } else if (res.status === 401) {
-      await chrome.storage.local.remove(['token', 'userEmail']);
-      setStatus('Session expirée : reconnectez-vous via l\'icône de l\'extension.', 'error');
-    } else {
-      setStatus(res.error || "Erreur lors de l'enregistrement.", 'error');
+  ui.cancel.addEventListener('click', () => {
+    editing = false;
+    setStatus('');
+    renderAlert();
+    ui.edit.focus();
+  });
+
+  ui.unfollow.addEventListener('click', () => guarded(async () => {
+    ui.unfollow.disabled = true;
+    const res = await removeFavorite(info.productId);
+    ui.unfollow.disabled = false;
+    // 404 : déjà retiré ailleurs, le résultat est le même.
+    if (!res.ok && res.status !== 404) return setStatus(res.error, 'error');
+    if (target() !== null) ui.input.value = toInputPrice(target());
+    favorite = null;
+    renderAlert();
+    ui.input.focus({ preventScroll: true });
+    setStatus("Vous ne suivez plus cet article.");
+    requestRefresh();
+  }));
+
+  ui.history.addEventListener('click', () => guarded(() => chrome.runtime.sendMessage({
+    type: 'prix-kc-open-history', query: historyQuery(info)
+  })));
+
+  // Reflète ce qui est fait dans le popup ou un autre onglet : connexion, modification, suppression.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.favoritesCache) {
+      readFavorites(changes.favoritesCache.newValue);
+      renderAlert();
+    }
+    if (changes.token?.newValue && pendingTarget !== null) {
+      const value = pendingTarget;
+      pendingTarget = null;
+      guarded(() => save(value));
     }
   });
 
-  refresh();
-  if (targetPrice !== null) setStatus(`✅ Suivi · alerte sous ${formatPrice(targetPrice)}`, 'ok');
-}
+  // Certains thèmes redessinent le bloc d'achat au changement de taille : on remet le widget en place.
+  let replacing = null;
+  new MutationObserver(() => {
+    if (host.isConnected || replacing) return;
+    replacing = setTimeout(() => {
+      replacing = null;
+      if (!host.isConnected) placeWidget(host);
+    }, 150);
+  }).observe(document.body, { childList: true, subtree: true });
 
-function generateSvgChart(history, targetPrice) {
-  const entries = (history || [])
-    .map(h => ({ price: Number(h.price), time: new Date(h.checked_at).getTime() }))
-    .filter(e => Number.isFinite(e.price) && Number.isFinite(e.time));
+  /* ---------- Premier affichage ---------- */
 
-  if (entries.length < 2) {
-    return '<div class="kcorp-chart-empty">Historique en cours de collecte…</div>';
+  ui.price.append(...(varies ? [el('small', '', 'dès '), formatPrice(currentPrice)] : [formatPrice(currentPrice)]));
+  ui.input.value = toInputPrice(Math.max(0.5, Math.floor(currentPrice * 0.9)));
+  addChip('−10 %', currentPrice * 0.9);
+  addChip('−20 %', currentPrice * 0.8);
+  readFavorites((await chrome.storage.local.get('favoritesCache')).favoritesCache);
+  renderAlert();
+
+  fetchFavorites(); // le résultat arrive par chrome.storage.onChanged
+  renderHistory(await prixKcApi(`/api/products/${encodeURIComponent(info.productId)}/history`));
+  renderAlert();
+
+  /* ---------- Construction ---------- */
+
+  // Même règle que l'API : la variante disponible la moins chère.
+  function readPrice({ variants = [], price }) {
+    const available = variants.filter((variant) => variant.available);
+    const prices = (available.length ? available : variants).map((variant) => variant.price);
+    if (!prices.length) return { price: price / 100, varies: false };
+    return { price: Math.min(...prices) / 100, varies: new Set(prices).size > 1 };
   }
 
-  const width = 280;
-  const height = 70;
-  const prices = entries.map(e => e.price);
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
-  const range = max - min || 1;
-  const t0 = entries[0].time;
-  const tSpan = entries.at(-1).time - t0 || 1;
-
-  const x = t => ((t - t0) / tSpan) * (width - 20) + 10;
-  const y = p => height - 10 - ((p - min) / range) * (height - 20);
-
-  const points = entries.map(e => `${x(e.time).toFixed(1)},${y(e.price).toFixed(1)}`).join(' ');
-
-  let targetLine = '';
-  if (targetPrice !== null && targetPrice >= min && targetPrice <= max) {
-    const ty = y(targetPrice).toFixed(1);
-    targetLine = `<line x1="10" x2="${width - 10}" y1="${ty}" y2="${ty}" stroke="#22c55e" stroke-width="1" stroke-dasharray="4 3"/>`;
+  // Une page contient plusieurs formulaires « panier » (paiement en plusieurs fois, produits
+  // suggérés) : on retient le premier qui est visible, large, et qui a un bouton d'achat.
+  function placeWidget(node) {
+    const forms = [...document.querySelectorAll('form[action*="/cart/add"]')];
+    const isMain = (form) => {
+      const { width, height } = form.getBoundingClientRect();
+      return width > 200 && height > 20 && form.querySelector('button, input[type="submit"]');
+    };
+    const anchor = forms.find(isMain) || forms[0] || document.querySelector('.product-form') || document.querySelector('main h1');
+    if (!anchor) return false;
+    anchor.after(node);
+    return true;
   }
 
-  return `
-    <svg width="100%" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Évolution du prix">
-      ${targetLine}
-      <polyline fill="none" stroke="#0284c7" stroke-width="2" points="${points}" />
-      <text x="10" y="12" fill="#64748b" font-size="10">Max : ${formatPrice(max)}</text>
-      <text x="10" y="${height - 2}" fill="#64748b" font-size="10">Min : ${formatPrice(min)}</text>
-    </svg>
-  `;
-}
+  function buildWidget(node) {
+    const button = (className, text) => Object.assign(el('button', className, text), { type: 'button' });
+
+    const price = el('span', 'price');
+    const head = el('div', 'head');
+    head.append(el('span', 'brand', 'Prix KC'), price);
+    const verdict = el('p', 'verdict', "Chargement de l'historique…");
+
+    const chartBox = el('div', 'chart loading');
+    const lastCheck = el('span');
+    const history = button('link', "Voir l'historique");
+    const underChart = el('div', 'under-chart');
+    underChart.append(lastCheck, history);
+
+    const followedText = el('span');
+    const label = el('span', 'label');
+    label.append(icon('bell'), followedText);
+    const edit = button('link', 'Modifier');
+    const unfollow = button('link', 'Ne plus suivre');
+    const followed = el('div', 'followed');
+    followed.append(label, edit, unfollow);
+
+    const input = Object.assign(el('input'), { type: 'text', inputMode: 'decimal', autocomplete: 'off', id: 'target' });
+    const field = el('div', 'field');
+    field.append(input);
+    const submit = Object.assign(el('button', 'primary'), { type: 'submit' });
+    const row = el('div', 'row');
+    row.append(field, submit);
+    const chips = el('div', 'chips');
+    const cancel = button('link cancel', 'Annuler');
+    const form = el('form');
+    form.noValidate = true;
+    form.append(Object.assign(el('label', '', 'Me prévenir quand le prix passe sous'), { htmlFor: 'target' }), row, chips, cancel);
+
+    const status = el('p', 'status');
+    status.setAttribute('role', 'status');
+    const alertBox = el('div', 'alert');
+    alertBox.append(followed, form, status);
+
+    const card = el('section', 'card');
+    card.setAttribute('aria-label', 'Suivi du prix par Prix KC');
+    card.append(head, verdict, chartBox, underChart, alertBox);
+    node.attachShadow({ mode: 'open' }).append(el('style', '', PRIX_KC_WIDGET_CSS), card);
+
+    // Les raccourcis clavier de la boutique ne doivent pas réagir à la saisie dans le widget.
+    for (const type of ['keydown', 'keyup', 'keypress']) card.addEventListener(type, (event) => event.stopPropagation());
+
+    return {
+      price, verdict, chartBox, underChart, lastCheck, history, followed, followedText, edit, unfollow,
+      form, input, submit, chips, cancel, status, chart: createPriceChart(chartBox, { compact: true })
+    };
+  }
+})();

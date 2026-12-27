@@ -28,8 +28,3 @@ async function prixKcApi(path, { token, method = 'GET', body } = {}) {
     return { ok: false, status: 0, data: null, error: 'Serveur injoignable. Vérifiez votre connexion.' };
   }
 }
-
-function formatPrice(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? `${n.toFixed(2).replace('.', ',')} €` : '—';
-}

@@ -1,118 +1,228 @@
-// API_URL et prixKcApi viennent de ../config.js
+// prixKcApi vient de ../config.js, createPriceChart de ../shared/chart.js, le reste de ../shared/utils.js
+const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(window.location.search);
 const productId = params.get('productId');
-const targetParam = params.get('target');
-const targetPrice = targetParam !== null && targetParam !== '' && Number.isFinite(Number(targetParam)) ? Number(targetParam) : null;
-const historyState = { all: [], visible: [], range: '30' };
+const productUrl = /^https:\/\//.test(params.get('url') || '') ? params.get('url') : '';
 
-const money = value => `${Number(value).toFixed(2).replace('.', ',')} €`;
-const dateLabel = value => new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(new Date(value));
-const dateTimeLabel = value => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+const chart = createPriceChart($('price-chart'));
+let entries = [];
+let range = '30';
+let favorite = null; // null = non suivi
+let connected = false;
+let pendingTarget = null; // alerte à créer dès que la connexion est faite
+
+const target = () => (hasPrice(favorite?.target_price) ? Number(favorite.target_price) : null);
+const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+/* ---------- Produit et résumé ---------- */
 
 function setupProduct() {
   const title = params.get('title') || 'Produit suivi';
   document.title = `${title} | Prix KC`;
-  document.getElementById('product-title').textContent = title;
-  const link = document.getElementById('product-link');
-  const url = params.get('url') || '';
-  link.href = /^https:\/\//.test(url) ? url : '#';
-  const image = document.getElementById('product-image');
-  const imageUrl = params.get('image') || '';
-  if (/^https:\/\//.test(imageUrl)) { image.src = imageUrl; image.hidden = false; } else image.hidden = true;
-}
+  $('product-title').textContent = title;
+  $('product-link').hidden = !productUrl;
+  if (productUrl) $('product-link').href = productUrl;
 
-async function loadHistory() {
-  if (!productId) throw new Error('Produit introuvable');
-  const res = await prixKcApi(`/api/products/${encodeURIComponent(productId)}/history`);
-  if (res.status === 404) throw Object.assign(new Error("Pas encore d'historique : le premier relevé arrive au prochain passage du robot."), { soft: true });
-  if (!res.ok || !Array.isArray(res.data)) throw new Error(res.error || 'Historique indisponible');
-  historyState.all = res.data.filter(entry => Number.isFinite(Number(entry.price)));
-  renderStats();
-  renderChart();
+  const source = productImage(params.get('image'), 296);
+  if (source) {
+    $('product-image').addEventListener('error', () => { $('product-image').hidden = true; });
+    $('product-image').src = source;
+    $('product-image').hidden = false;
+  }
 }
 
 function renderStats() {
-  const entries = historyState.all;
-  if (!entries.length) return;
-  const prices = entries.map(entry => Number(entry.price));
-  const low = Math.min(...prices); const high = Math.max(...prices);
-  const first = prices[0]; const current = prices[prices.length - 1];
-  const lowEntry = entries[prices.lastIndexOf(low)]; const highEntry = entries[prices.lastIndexOf(high)];
-  document.getElementById('current-price').textContent = money(current);
-  document.getElementById('last-checked').textContent = `Relevé ${dateTimeLabel(entries.at(-1).checked_at)}`;
-  document.getElementById('lowest-price').textContent = money(low);
-  document.getElementById('lowest-date').textContent = dateLabel(lowEntry.checked_at);
-  document.getElementById('highest-price').textContent = money(high);
-  document.getElementById('highest-date').textContent = dateLabel(highEntry.checked_at);
-  const change = current - first; const changeNode = document.getElementById('price-change');
-  changeNode.textContent = `${change > 0 ? '+' : ''}${change.toFixed(2).replace('.', ',')} €`;
-  changeNode.style.color = change > 0 ? '#d55d4d' : change < 0 ? '#1b7f61' : '';
-  document.getElementById('reading-count').textContent = `${entries.length} relevé${entries.length > 1 ? 's' : ''}`;
+  const prices = entries.map((entry) => entry.price);
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const current = prices.at(-1);
+  const change = current - prices[0];
+  const lastTime = entries.at(-1).time;
 
-  const notes = [];
-  if (entries.some(entry => entry.is_on_sale)) notes.push('Prix soldé détecté sur la période');
-  if (targetPrice !== null) {
-    notes.push(current <= targetPrice
-      ? `🎯 Prix cible atteint (${money(targetPrice)})`
-      : `Alerte à ${money(targetPrice)} · encore ${money(current - targetPrice)}`);
-  }
-  document.getElementById('sale-note').textContent = notes.join(' · ');
+  $('current-price').textContent = formatPrice(current);
+  $('last-checked').textContent = `Relevé ${formatAgo(lastTime)}`;
+  $('last-checked').title = formatDateTime(lastTime);
+  $('last-checked').className = daysSince(lastTime) >= STALE_AFTER_DAYS ? 'stale' : '';
+  $('lowest-price').textContent = formatPrice(low);
+  $('lowest-date').textContent = `Le ${formatDate(entries[prices.lastIndexOf(low)].time)}`;
+  $('highest-price').textContent = formatPrice(high);
+  $('highest-date').textContent = `Le ${formatDate(entries[prices.lastIndexOf(high)].time)}`;
+  $('price-change').textContent = change === 0 ? 'Aucune'
+    : `${change > 0 ? '+' : '−'}${formatPrice(Math.abs(change))}`;
+  $('change-since').textContent = `Depuis le ${formatDate(entries[0].time)}`;
+
+  const verdict = priceVerdict(current, entries);
+  $('verdict').textContent = verdict.text;
+  $('verdict').className = `verdict ${verdict.kind}`;
+}
+
+/* ---------- Graphique ---------- */
+
+function entriesIn(period) {
+  if (period === 'all') return entries;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - Number(period) + 1);
+  return entries.filter((entry) => entry.time >= start.getTime());
 }
 
 function renderChart() {
-  let entries = historyState.all;
-  if (historyState.range !== 'all') {
-    const startDate = new Date();
-    startDate.setHours(0, 0, 0, 0);
-    startDate.setDate(startDate.getDate() - Number(historyState.range) + 1);
-    entries = historyState.all.filter(entry => new Date(entry.checked_at) >= startDate);
-  }
-  historyState.visible = entries;
-  const chart = document.getElementById('price-chart'); const empty = document.getElementById('chart-empty');
-  if (!entries.length) { chart.innerHTML = ''; empty.hidden = false; empty.textContent = 'Aucun relevé sur cette période.'; return; } empty.hidden = true;
-
-  const width = 1000, height = 430, left = 58, right = 18, top = 28, bottom = 48;
-  const prices = entries.map(entry => Number(entry.price));
-  // La ligne cible est incluse dans l'échelle si elle reste raisonnablement proche des prix.
-  const showTarget = targetPrice !== null && targetPrice >= Math.min(...prices) * 0.6;
-  const scalePrices = showTarget ? [...prices, targetPrice] : prices;
-  let min = Math.min(...scalePrices); let max = Math.max(...scalePrices);
-  if (min === max) { min -= 1; max += 1; }
-  const range = max - min;
-
-  // Axe X proportionnel au temps : un trou de 3 jours se voit comme tel.
-  const times = entries.map(entry => new Date(entry.checked_at).getTime());
-  const t0 = times[0]; const tSpan = times.at(-1) - t0 || 1;
-  const x = index => entries.length === 1 ? (left + width - right) / 2 : left + ((times[index] - t0) / tSpan) * (width - left - right);
-  const y = price => top + (1 - (price - min) / range) * (height - top - bottom);
-
-  const points = entries.map((entry, index) => `${x(index).toFixed(1)},${y(Number(entry.price)).toFixed(1)}`).join(' ');
-  const area = `${x(0).toFixed(1)},${height - bottom} ${points} ${x(entries.length - 1).toFixed(1)},${height - bottom}`;
-  const ticks = Array.from({ length: 5 }, (_, index) => min + (range * index / 4));
-  const targetSvg = showTarget
-    ? `<line class="target-line" x1="${left}" x2="${width - right}" y1="${y(targetPrice)}" y2="${y(targetPrice)}"/><text class="target-label" text-anchor="end" x="${width - right}" y="${y(targetPrice) - 6}">Alerte ${money(targetPrice)}</text>`
-    : '';
-
-  chart.innerHTML = `${ticks.map(tick => `<line class="grid-line" x1="${left}" x2="${width - right}" y1="${y(tick)}" y2="${y(tick)}"/><text class="axis-label" x="0" y="${y(tick) + 4}">${money(tick)}</text>`).join('')}${targetSvg}<polygon class="area" points="${area}"/><polyline class="price-line" points="${points}"/>${entries.map((entry, index) => `<circle class="point${entry.is_on_sale ? ' sale' : ''}" cx="${x(index).toFixed(1)}" cy="${y(Number(entry.price)).toFixed(1)}" r="${entries.length < 80 ? 5 : 3}" data-index="${index}"/>`).join('')}<text class="axis-label" x="${left}" y="${height - 12}">${dateLabel(entries[0].checked_at)}</text><text class="axis-label" text-anchor="end" x="${width - right}" y="${height - 12}">${dateLabel(entries.at(-1).checked_at)}</text>`;
-  chart.querySelectorAll('.point').forEach(point => point.addEventListener('mouseenter', showTooltip));
-  chart.querySelectorAll('.point').forEach(point => point.addEventListener('mouseleave', () => { document.getElementById('chart-tooltip').style.display = 'none'; }));
-  document.getElementById('range-label').textContent = historyState.range === 'all'
-    ? `${entries.length} relevés au total`
-    : `${historyState.range} derniers jours · ${entries.length} relevé${entries.length > 1 ? 's' : ''}`;
+  document.querySelectorAll('.range-tabs button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.range === range));
+  });
+  const visible = entriesIn(range);
+  $('range-label').textContent = plural(visible.length, 'relevé');
+  $('price-chart').hidden = !visible.length;
+  $('chart-legend').hidden = !visible.some((entry) => entry.onSale);
+  $('chart-empty').hidden = visible.length > 0;
+  $('retry').hidden = true;
+  if (!visible.length) $('chart-message').textContent = `Aucun relevé sur les ${range} derniers jours. Essayez une période plus longue.`;
+  chart.update({ entries: visible, target: target() });
 }
 
-function showTooltip(event) {
-  const entry = historyState.visible[Number(event.target.dataset.index)]; const tooltip = document.getElementById('chart-tooltip');
-  const bounds = document.getElementById('price-chart').getBoundingClientRect(); const pointBounds = event.target.getBoundingClientRect();
-  tooltip.replaceChildren();
-  const strong = document.createElement('strong'); strong.textContent = money(entry.price);
-  tooltip.append(strong, document.createElement('br'), dateTimeLabel(entry.checked_at));
-  if (entry.is_on_sale) {
-    tooltip.append(document.createElement('br'), entry.compare_at_price ? `Soldé (au lieu de ${money(entry.compare_at_price)})` : 'Prix soldé');
+// Une ligne par période où le prix n'a pas bougé : des centaines de relevés identiques n'apprennent rien.
+function renderTable() {
+  const periods = [];
+  for (const entry of entries) {
+    const last = periods.at(-1);
+    if (last && last.price === entry.price && last.compareAt === entry.compareAt) {
+      last.to = entry.time;
+      last.count += 1;
+    } else {
+      periods.push({ price: entry.price, compareAt: entry.compareAt, from: entry.time, to: entry.time, count: 1 });
+    }
   }
-  tooltip.style.left = `${pointBounds.left - bounds.left + pointBounds.width / 2}px`; tooltip.style.top = `${pointBounds.top - bounds.top}px`; tooltip.style.display = 'block';
+  $('readings-body').replaceChildren(...periods.reverse().map((period) => {
+    const row = el('tr');
+    row.append(
+      el('td', '', formatDateTime(period.from)),
+      el('td', '', formatDateTime(period.to)),
+      el('td', 'num', formatPrice(period.price)),
+      el('td', 'num', formatPrice(period.compareAt)),
+      el('td', 'num', String(period.count))
+    );
+    return row;
+  }));
+  $('readings').hidden = false;
 }
 
-document.querySelectorAll('.range-tabs button').forEach(button => button.addEventListener('click', () => { document.querySelector('.range-tabs .active').classList.remove('active'); button.classList.add('active'); historyState.range = button.dataset.range; renderChart(); }));
+async function loadHistory() {
+  $('chart-empty').hidden = true;
+  $('price-chart').hidden = false;
+  $('price-chart').classList.add('loading');
+  const res = productId
+    ? await prixKcApi(`/api/products/${encodeURIComponent(productId)}/history`)
+    : { ok: false, status: 0, error: "Ouvrez l'historique depuis un article suivi ou une fiche produit." };
+  $('price-chart').classList.remove('loading');
+
+  entries = res.ok ? normalizeHistory(res.data) : [];
+  if (!entries.length) {
+    const noReading = res.ok || res.status === 404;
+    $('price-chart').hidden = true;
+    $('chart-empty').hidden = false;
+    $('chart-message').textContent = noReading
+      ? 'Pas encore de relevé pour cet article. Le premier arrivera au prochain passage du robot.'
+      : res.error;
+    $('retry').hidden = noReading || !productId;
+    document.querySelector('.range-tabs').hidden = true;
+    return;
+  }
+
+  document.querySelector('.range-tabs').hidden = false;
+  // Période de départ : la plus courte, à partir de 30 jours, qui montre au moins deux relevés.
+  range = ['30', '90'].find((period) => entriesIn(period).length > 1) || 'all';
+  renderStats();
+  renderChart();
+  renderTable();
+  renderAlert();
+}
+
+/* ---------- Alerte ---------- */
+
+function setAlertStatus(text, kind = '') {
+  $('alert-status').textContent = text;
+  $('alert-status').className = `alert-status ${kind}`;
+}
+
+function renderAlert() {
+  const current = entries.at(-1)?.price ?? null;
+  const value = target();
+  let text = connected ? 'Aucune alerte sur cet article.' : 'Connectez-vous pour recevoir une notification quand le prix baisse.';
+  if (value !== null) {
+    text = `Vous serez prévenu sous ${formatPrice(value)}`;
+    if (current !== null) text = current <= value ? `Le prix est passé sous ${formatPrice(value)}.` : `${text}, soit ${formatPrice(current - value)} de moins que le prix actuel.`;
+  }
+  $('alert-title').textContent = value !== null && current !== null && current <= value ? 'Alerte atteinte' : 'Alerte de prix';
+  $('alert-text').textContent = text;
+  $('alert-save').textContent = value === null ? "Créer l'alerte" : 'Modifier';
+  $('alert-remove').hidden = value === null;
+
+  if (document.activeElement !== $('alert-input')) {
+    const suggestion = value ?? (current === null ? null : Math.max(0.5, Math.floor(current * 0.9)));
+    $('alert-input').value = suggestion === null ? '' : toInputPrice(suggestion);
+  }
+  if (entries.length) chart.update({ entries: entriesIn(range), target: value });
+}
+
+async function askLogin(value) {
+  pendingTarget = value;
+  setAlertStatus("Connectez-vous dans la fenêtre Prix KC : l'alerte sera créée aussitôt.");
+  await chrome.runtime.sendMessage({ type: 'prix-kc-open-popup' });
+}
+
+async function saveAlert(value) {
+  if (!connected) return askLogin(value);
+  $('alert-save').disabled = true;
+  const res = await saveFavorite({ productId, url: productUrl, targetPrice: value });
+  $('alert-save').disabled = false;
+  if (res.status === 401) return askLogin(value);
+  if (!res.ok) return setAlertStatus(res.error, 'error');
+
+  favorite = { ...favorite, external_id: productId, target_price: value };
+  $('alert-input').blur();
+  renderAlert();
+  setAlertStatus(value === null ? 'Alerte retirée. Vous suivez toujours cet article.' : 'Alerte enregistrée.', 'ok');
+  requestRefresh();
+}
+
+$('alert-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = parsePrice($('alert-input').value);
+  if (value === null) {
+    setAlertStatus('Saisissez un prix, par exemple 22,50.', 'error');
+    $('alert-input').focus();
+    return;
+  }
+  saveAlert(value);
+});
+$('alert-remove').addEventListener('click', () => saveAlert(null));
+
+async function readSession() {
+  const { token, favoritesCache } = await chrome.storage.local.get(['token', 'favoritesCache']);
+  connected = Boolean(token);
+  favorite = favoritesCache?.items.find((item) => item.external_id === productId) || null;
+  renderAlert();
+}
+
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local' || !(changes.token || changes.favoritesCache)) return;
+  await readSession();
+  if (changes.token?.newValue && pendingTarget !== null) {
+    const value = pendingTarget;
+    pendingTarget = null;
+    await saveAlert(value);
+  }
+});
+
+/* ---------- Démarrage ---------- */
+
+document.querySelectorAll('.range-tabs button').forEach((button) => button.addEventListener('click', () => {
+  range = button.dataset.range;
+  renderChart();
+}));
+$('retry').addEventListener('click', loadHistory);
+
 setupProduct();
-loadHistory().catch(error => { document.getElementById('chart-empty').hidden = false; document.getElementById('chart-empty').textContent = error.message; if (error.soft) return; document.getElementById('page-status').textContent = 'Le service historique ne répond pas actuellement.'; document.getElementById('page-status').classList.add('error'); });
+readSession();
+fetchFavorites();
+loadHistory();
