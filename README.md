@@ -1,101 +1,80 @@
-# KCorp & Fulllife Price Tracker
+# Prix KC
 
-Extension Chrome qui suit l'évolution des prix des produits Karmine Corp et Fulllife. Elle affiche un historique directement sur les pages produit et permet de gérer les alertes depuis le popup de l'extension.
+Prix KC est une extension Chrome qui suit les prix des boutiques Karmine Corp et Fulllife. Elle vous montre si un article est à un bon prix, et vous prévient quand il passe sous le montant que vous avez choisi.
 
-## Fonctionnalités
+- **Sur chaque fiche produit** : le prix actuel, le plus bas relevé et l'évolution du prix.
+- **Des alertes** : une notification dès que le prix atteint votre seuil.
+- **Vos articles suivis** : tous réunis dans la fenêtre de l'extension.
 
-- Sous le bouton d'achat des pages produit : prix actuel, comparaison avec le plus bas relevé et mini-graphe.
-- Consultation de l'historique complet dans une page dédiée.
-- Périodes d'analyse : 7, 30 ou 90 derniers jours calendaires, ou historique complet.
-- Indicateurs de prix minimum, maximum, actuel et variation.
-- Prix, date et heure de chaque relevé au survol du graphique ou avec les flèches du clavier, et tableau des changements de prix.
-- Mise en évidence des périodes de promotion.
-- Ancienneté du dernier relevé affichée, et signalée à partir de 3 jours.
-- Création de compte, connexion et déconnexion. Une session expirée est signalée par un `!` sur l'icône.
-- Ajout, modification et retrait d'un prix cible depuis le widget, le popup ou la page historique ; les trois restent synchronisés.
-- Recherche et tri dans le popup à partir de 6 articles suivis.
-- **Alertes** : vérification toutes les heures, notification Chrome quand un prix cible est atteint (puis à chaque nouvelle baisse) et badge sur l'icône avec le nombre d'alertes atteintes.
-- Suivi possible d'un produit tout juste sorti, même s'il n'a pas encore été relevé par le robot.
-- Suppression des produits suivis depuis le popup, avec annulation possible, ou depuis le widget.
+## Installer l'extension
 
-## Installation locale
+Il vous faut un ordinateur avec Google Chrome.
 
-1. Démarrer l'API du projet `Prix-KC-Back`.
-2. Ouvrir `chrome://extensions` dans Chrome.
-3. Activer le **Mode développeur**.
-4. Cliquer sur **Charger l'extension non empaquetée**.
-5. Sélectionner le dossier `Prix-KC-Front`.
-6. Ouvrir une page produit Karmine Corp ou Fulllife, puis cliquer sur l'icône de l'extension.
+### 1. Téléchargez l'extension
 
-Après une modification des fichiers de l'extension, utiliser le bouton **Actualiser** sur sa carte dans `chrome://extensions`.
+1. [Téléchargez Prix KC](https://github.com/rodrigo38550/Prix-KC-Front/archive/refs/heads/main.zip) (fichier ZIP).
+2. Décompressez le fichier : clic droit, puis **Extraire tout** sur Windows, ou double-clic sur Mac.
+3. Rangez le dossier obtenu à un endroit où il pourra rester, par exemple dans vos Documents. Si vous le déplacez ou le supprimez, l'extension cessera de fonctionner.
 
-## Utilisation
+### 2. Ajoutez-la à Chrome
 
-### Suivre un produit
+1. Copiez `chrome://extensions` dans la barre d'adresse de Chrome et appuyez sur Entrée.
+2. Activez le **Mode développeur**, en haut à droite.
+3. Cliquez sur **Charger l'extension non empaquetée**.
+4. Choisissez le dossier `Prix-KC-Front-main`. S'il contient un autre dossier du même nom, choisissez celui de l'intérieur.
+5. Pour garder l'icône visible, cliquez sur la pièce de puzzle en haut de Chrome, puis sur l'épingle à côté de **Prix KC**.
 
-1. Ouvrir un produit sur `karminecorp.fr` ou `full.life`.
-2. Saisir un prix cible dans le widget, sous le bouton d'achat, ou choisir un raccourci (−10 %, −20 %, plus bas relevé).
-3. Cliquer sur **Créer l'alerte**.
-4. Sans session ouverte, la fenêtre de connexion s'affiche ; l'alerte est créée dès la connexion.
+### 3. Créez votre compte
 
-### Consulter le graphique complet
+1. Cliquez sur l'icône **Prix KC**.
+2. Choisissez **Créer un compte**.
+3. Entrez votre adresse email et un mot de passe d'au moins 8 caractères.
+4. Cliquez sur **Créer mon compte**. Vous êtes connecté tout de suite.
 
-1. Cliquer sur **Voir l'historique** dans le widget, ou sur l'icône de graphique d'un article dans le popup.
-2. Utiliser les boutons `7 j`, `30 j`, `90 j` ou `Tout` pour changer la période.
-3. Survoler le graphique pour afficher le prix et l'horodatage d'un relevé.
+Notez bien votre mot de passe : il n'est pas encore possible de le réinitialiser.
 
-La vue détaillée s'ouvre dans un nouvel onglet afin de disposer de suffisamment d'espace pour le graphique.
+Vous pouvez aussi consulter les prix sans compte. Il est seulement nécessaire pour suivre des articles et recevoir des alertes.
 
-## Configuration
+## Utiliser l'extension
 
-L'URL de l'API est définie une seule fois, dans `config.js` :
+### Créer une alerte
 
-```js
-const API_URL = 'https://prix-kc.reisrodrigo.com';
-```
+1. Ouvrez un article sur [karminecorp.fr](https://www.karminecorp.fr) ou [full.life](https://full.life).
+2. Dans l'encadré **Prix KC**, sous le bouton d'achat, entrez le prix qui vous intéresse ou choisissez **−10 %** ou **−20 %**.
+3. Cliquez sur **Créer l'alerte**.
 
-Pour utiliser une API locale, remplacer cette valeur (par exemple par `http://localhost:3000`) et ajouter `http://localhost:3000/*` dans `host_permissions` du manifest.
+Quand le prix atteint votre seuil, Chrome affiche une notification. Cliquez dessus pour ouvrir l'article. Chrome doit être ouvert pour que vous la receviez.
 
-L'API doit notamment fournir les routes suivantes :
+### Voir l'évolution d'un prix
 
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `GET /api/favorites`
-- `POST /api/favorites` (création ou modification du prix cible)
-- `DELETE /api/favorites/:productId`
-- `GET /api/products/:id/history`
+Cliquez sur **Voir l'historique** dans l'encadré, ou sur l'icône de graphique à côté d'un article suivi. Passez la souris sur la courbe pour voir le prix à chaque date.
 
-## Structure
+Les prix ne sont pas relevés en continu : la date du dernier relevé est toujours indiquée.
 
-```text
-Prix-KC-Front/
-├── manifest.json          # Configuration Manifest V3
-├── config.js              # URL de l'API et appels réseau
-├── shared/
-│   ├── utils.js           # Formats, session, favoris (commun à toutes les vues)
-│   └── chart.js           # Courbe de prix (widget et page historique)
-├── background.js          # Service worker : vérification des alertes, notifications, badge
-├── content/
-│   ├── content.js         # Widget injecté sur les pages produit
-│   └── styles.js          # Styles du widget, isolés de ceux de la boutique (shadow DOM)
-├── popup/
-│   ├── popup.html         # Popup de connexion et liste des favoris
-│   ├── popup.js
-│   ├── popup.css
-│   ├── graph.html         # Vue détaillée de l'historique
-│   ├── graph.js
-│   └── graph.css
-└── icons/                 # Icônes de l'extension
-```
+### Gérer vos articles
 
-## Permissions
+Cliquez sur l'icône **Prix KC** pour retrouver vos articles suivis. Cliquez sur une alerte pour la modifier ou la retirer, et sur la corbeille pour ne plus suivre un article.
 
-- `storage` : conserve localement le token de session, l'adresse email, la dernière liste d'articles suivis et les alertes déjà notifiées.
-- `alarms` : planifie la vérification horaire des prix cibles.
-- `notifications` : affiche une notification quand un prix cible est atteint.
-- Accès à `prix-kc.reisrodrigo.com` : communication avec l'API.
-- Accès aux domaines Karmine Corp et Fulllife : injection du widget de suivi sur les pages produit.
+Le nombre affiché sur l'icône correspond aux alertes atteintes.
 
-## Compatibilité
+## Mettre à jour l'extension
 
-L'extension cible Google Chrome et les navigateurs Chromium compatibles avec Manifest V3. Elle nécessite une connexion réseau vers l'API pour charger les favoris et l'historique des prix.
+1. Téléchargez à nouveau le fichier ZIP et décompressez-le.
+2. Remplacez les fichiers de votre dossier actuel par les nouveaux.
+3. Dans `chrome://extensions`, cliquez sur la flèche **Actualiser** de Prix KC.
+
+Votre compte et vos alertes sont conservés.
+
+## Un problème ?
+
+| Ce que vous voyez | Ce qu'il faut faire |
+|---|---|
+| Chrome ne trouve pas le fichier manifeste | Choisissez le dossier qui contient le fichier `manifest.json`. |
+| L'encadré Prix KC n'apparaît pas sur un article | Rechargez la page. |
+| Un `!` sur l'icône | Votre session a expiré : cliquez sur l'icône et reconnectez-vous. |
+| « Serveur injoignable » | Vérifiez votre connexion internet, puis réessayez. |
+| Aucune notification | Vérifiez que votre ordinateur autorise les notifications de Chrome. |
+
+## Vos données
+
+Votre adresse email, votre mot de passe (chiffré) et vos articles suivis sont enregistrés sur le serveur de Prix KC pour faire fonctionner votre compte. L'encadré ne s'affiche que sur les fiches produit de Karmine Corp et Fulllife.
